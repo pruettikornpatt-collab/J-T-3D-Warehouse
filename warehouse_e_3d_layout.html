@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Warehouse E — ผัง 3D โต้ตอบได้ | J&T SPK Gateway</title>
+<style>
+  :root{
+    --bg:#0e1622;
+    --panel:#13202e;
+    --panel-2:#0b1521;
+    --line:#27384a;
+    --ink:#eef3f8;
+    --muted:#8ba0b3;
+    --inbound:#e8482b;   /* รับเข้า/ส่งออก */
+    --pack:#f5a623;      /* auto packing + ระบบพิเศษ */
+    --qc:#5b76ef;        /* DWS / QC */
+    --store:#19b39a;     /* คลัง/พักสินค้า */
+    --accent:#e8482b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+    font-family:"IBM Plex Sans Thai","Sukhumvit Set","Noto Sans Thai",-apple-system,system-ui,sans-serif;color:var(--ink)}
+  #app{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+
+  /* ---- Top bar ---- */
+  .topbar{position:absolute;top:0;left:0;right:0;padding:14px 18px;
+    display:flex;align-items:center;gap:12px;pointer-events:none;z-index:5;
+    background:linear-gradient(180deg,rgba(8,14,22,.85),rgba(8,14,22,0))}
+  .brand{display:flex;align-items:baseline;gap:9px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 12px var(--accent);align-self:center}
+  .brand h1{font-size:15px;font-weight:700;letter-spacing:.2px;margin:0}
+  .brand span{font-size:11px;color:var(--muted);font-weight:500}
+
+  /* ---- Legend / zone list ---- */
+  .legend{position:absolute;top:60px;left:14px;z-index:5;width:236px;max-width:calc(100vw - 28px);
+    background:rgba(19,32,46,.92);backdrop-filter:blur(10px);border:1px solid var(--line);
+    border-radius:14px;padding:12px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+  .legend .lh{font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);
+    margin:2px 2px 9px;font-weight:600}
+  .zbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;
+    background:transparent;border:1px solid transparent;border-radius:10px;padding:8px 9px;margin-bottom:3px;
+    color:var(--ink);font-family:inherit;font-size:12.5px;line-height:1.25;transition:.15s}
+  .zbtn:hover{background:rgba(255,255,255,.05)}
+  .zbtn.active{background:rgba(255,255,255,.07);border-color:var(--line)}
+  .zbtn .sw{width:13px;height:13px;border-radius:4px;flex:none;box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+  .zbtn b{font-weight:600}
+  .zbtn small{display:block;color:var(--muted);font-size:10.5px;margin-top:1px}
+
+  /* ---- Info panel ---- */
+  .info{position:absolute;top:60px;right:14px;z-index:6;width:300px;max-width:calc(100vw - 28px);
+    background:rgba(19,32,46,.95);backdrop-filter:blur(10px);border:1px solid var(--line);
+    border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,.5);overflow:hidden;
+    transform:translateY(-8px);opacity:0;pointer-events:none;transition:.22s}
+  .info.show{transform:none;opacity:1;pointer-events:auto}
+  .info .head{padding:13px 15px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+  .info .head .bar{width:5px;height:30px;border-radius:3px;flex:none}
+  .info .head .t{flex:1}
+  .info .head h2{margin:0;font-size:14px;font-weight:700}
+  .info .head p{margin:2px 0 0;font-size:11px;color:var(--muted)}
+  .info .x{cursor:pointer;border:none;background:rgba(255,255,255,.06);color:var(--muted);
+    width:26px;height:26px;border-radius:8px;font-size:15px;line-height:1;flex:none}
+  .info .x:hover{color:var(--ink);background:rgba(255,255,255,.12)}
+  .info .body{padding:13px 15px 15px}
+  .info .body ul{margin:0;padding:0;list-style:none}
+  .info .body li{position:relative;padding:0 0 0 18px;margin-bottom:9px;font-size:12.5px;line-height:1.5;color:#d5e0ea}
+  .info .body li::before{content:"";position:absolute;left:2px;top:7px;width:7px;height:7px;border-radius:2px;background:var(--accent)}
+  .info .body li b{color:#fff;font-weight:600}
+  .info .kpi{margin-top:11px;padding-top:11px;border-top:1px solid var(--line);
+    font-size:11px;color:var(--muted);line-height:1.5}
+  .info .kpi b{color:var(--ink)}
+
+  /* ---- Floating labels ---- */
+  #labels{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+  .lbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+    font-size:11px;font-weight:600;color:#fff;padding:4px 9px;border-radius:20px;
+    background:rgba(10,17,26,.72);border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 4px 14px rgba(0,0,0,.4);transition:opacity .2s}
+
+  /* ---- Controls bar ---- */
+  .controls{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;
+    display:flex;gap:7px;background:rgba(19,32,46,.92);backdrop-filter:blur(10px);
+    border:1px solid var(--line);border-radius:13px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+  .controls button{font-family:inherit;font-size:12px;font-weight:600;color:var(--ink);
+    background:rgba(255,255,255,.04);border:1px solid transparent;border-radius:9px;
+    padding:8px 13px;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:6px}
+  .controls button:hover{background:rgba(255,255,255,.09)}
+  .controls button.on{background:rgba(232,72,43,.16);border-color:rgba(232,72,43,.5);color:#ffb4a4}
+  .hint{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);z-index:5;
+    font-size:10.5px;color:var(--muted);text-align:center;pointer-events:none;
+    background:rgba(8,14,22,.6);padding:3px 10px;border-radius:10px}
+  .note{position:absolute;bottom:16px;right:14px;z-index:5;font-size:10px;color:var(--muted);
+    max-width:180px;text-align:right;line-height:1.4;pointer-events:none}
+
+  @media(max-width:640px){
+    .legend{width:180px;top:54px;padding:9px}
+    .zbtn{font-size:11.5px;padding:6px 7px}
+    .zbtn small{display:none}
+    .info{width:calc(100vw - 28px);top:auto;bottom:120px;right:14px;left:14px}
+    .note{display:none}
+    .brand span{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Warehouse E — ผัง 3D</h1>
+      <span>J&T Express · SPK Gateway · แบบจำลองตาม process</span>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="lh">โซนในคลัง · แตะเพื่อโฟกัส</div>
+    <button class="zbtn" data-zone="inbound">
+      <span class="sw" style="background:var(--inbound)"></span>
+      <span><b>รับเข้า / ส่งออก</b><small>ท่าเทียบรถ · staging</small></span>
+    </button>
+    <button class="zbtn" data-zone="qc">
+      <span class="sw" style="background:var(--qc)"></span>
+      <span><b>DWS / QC สแกน-ตรวจ</b><small>ชั่ง · วัดขนาด · ตรวจสภาพ</small></span>
+    </button>
+    <button class="zbtn" data-zone="pack">
+      <span class="sw" style="background:var(--pack)"></span>
+      <span><b>Auto Packing + พิเศษ</b><small>บ้านซอง · Zip Tray · Reverse</small></span>
+    </button>
+    <button class="zbtn" data-zone="store">
+      <span class="sw" style="background:var(--store)"></span>
+      <span><b>พักสินค้า / คลังย่อย</b><small>ชั้นวาง · พัสดุตกค้าง</small></span>
+    </button>
+  </div>
+
+  <div class="info" id="info">
+    <div class="head">
+      <div class="bar" id="iBar"></div>
+      <div class="t"><h2 id="iTitle"></h2><p id="iSub"></p></div>
+      <button class="x" id="iClose">×</button>
+    </div>
+    <div class="body">
+      <ul id="iList"></ul>
+      <div class="kpi" id="iKpi"></div>
+    </div>
+  </div>
+
+  <div id="labels"></div>
+
+  <div class="hint" id="hint">ลากเพื่อหมุน · สกอลล์/หนีบเพื่อซูม · คลิกขวา/สองนิ้วเพื่อเลื่อน</div>
+
+  <div class="controls">
+    <button id="bReset">⟳ มุมเริ่มต้น</button>
+    <button id="bFlow" class="on">▶ การไหลของพัสดุ</button>
+    <button id="bLabels" class="on">🏷 ป้ายชื่อ</button>
+  </div>
+
+  <div class="note">โมเดลจำลองเชิงผัง (schematic) อิงกระบวนการ ไม่ใช่ขนาดพื้นที่จริง</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const C = {
+  inbound:0xe8482b, pack:0xf5a623, qc:0x5b76ef, store:0x19b39a,
+  floor:0x222f3d, pad:0x182433, belt:0x2b3340, metal:0x4a5a6b,
+  box:0xc98b4a, box2:0xb56b3a, wall:0x1b2735, truck:0x37485c
+};
+
+const ZONES = {
+  inbound:{
+    title:"รับเข้า / ส่งออก", sub:"Inbound · Outbound · ท่าเทียบรถ",
+    color:C.inbound, focus:{x:0,z:0,r:78},
+    items:[
+      ["ท่าเทียบรถ (Dock)","ขึ้น-ลงสินค้าจากรถบรรทุก ทั้งฝั่งรับเข้าและส่งออก"],
+      ["Inbound","รับพัสดุเข้าคลัง สแกนผ่าน PDA แล้วป้อนเข้าสายพานหลัก"],
+      ["Outbound","รวมพัสดุตามเส้นทาง/รอบรถ แล้วโหลดขึ้นรถออก"],
+      ["พื้นที่ Staging","พักพัสดุก่อนเข้ากระบวนการ และหลังคัดแยกเสร็จ"]
+    ],
+    kpi:"KPI: เวลาขึ้น-ลงรถต่อเที่ยว · ความตรงเวลาออกรถ (On-time dispatch)"
+  },
+  qc:{
+    title:"DWS / QC สแกน-ตรวจสอบ", sub:"Dimension Weight Scan · PDA · QC",
+    color:C.qc, focus:{x:-18,z:-6,r:50},
+    items:[
+      ["DWS","วัดขนาด-น้ำหนัก-อ่านบาร์โค้ดอัตโนมัติขณะพัสดุวิ่งผ่าน"],
+      ["PDA","สแกนมือถือสำหรับ track และแก้ไขข้อมูลพัสดุหน้างาน"],
+      ["QC","ตรวจสภาพพัสดุ คัดพัสดุชำรุด/รั่ว/ผิดปกติออกจากไลน์"],
+      ["จุด rework","พัสดุที่ต้องห่อใหม่ ส่งกลับผ่าน Reverse Conveyor"]
+    ],
+    kpi:"KPI: ความถูกต้องของข้อมูล (data accuracy) · อัตราพัสดุเสียหาย (damage rate)"
+  },
+  pack:{
+    title:"Auto Packing + ระบบพิเศษ", sub:"บ้านซอง · Zip Tray · Reverse · Lightweight",
+    color:C.pack, focus:{x:10,z:-6,r:52},
+    items:[
+      ["Auto Packing (บ้านซอง)","บรรจุซองอัตโนมัติสำหรับพัสดุที่เข้าเกณฑ์"],
+      ["Zip Tray","เครื่องคัดแยกแบบถาดเอียง (tilt-tray) แยกตามปลายทาง"],
+      ["Reverse Conveyor","สายพานย้อนกลับ สำหรับพัสดุ rework / คัดออก"],
+      ["Lightweight","เลนแยกเฉพาะพัสดุน้ำหนักเบา ลดการตกหล่นบนไลน์หลัก"]
+    ],
+    kpi:"KPI: throughput ต่อชั่วโมง · อัตราคัดแยกผิด (missort rate)"
+  },
+  store:{
+    title:"พื้นที่พักสินค้า / คลังย่อย", sub:"Racking · Buffer · พัสดุตกค้าง",
+    color:C.store, focus:{x:0,z:16,r:60},
+    items:[
+      ["พื้นที่พักสินค้า","Buffer รอกระจายเข้ารอบรถถัดไป"],
+      ["คลังย่อย","แยกเก็บตามปลายทาง/รอบรถ ลดความแออัดบนไลน์"],
+      ["ชั้นวาง (Racking)","จัดเก็บชั่วคราว ใช้พื้นที่แนวสูง"],
+      ["พัสดุตกค้าง","จุดพักพัสดุรอตรวจ/รอข้อมูล ก่อนวนกลับเข้ากระบวนการ"]
+    ],
+    kpi:"KPI: % พื้นที่ใช้งาน · อายุพัสดุค้างคลัง (dwell time)"
+  }
+};
+
+// ---------- scene ----------
+const app = document.getElementById('app');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1622);
+scene.fog = new THREE.Fog(0x0e1622, 120, 230);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+// lights
+scene.add(new THREE.HemisphereLight(0xbcd2ec, 0x141c26, 0.65));
+const amb = new THREE.AmbientLight(0xffffff, 0.25); scene.add(amb);
+const sun = new THREE.DirectionalLight(0xffffff, 1.05);
+sun.position.set(48, 70, 36);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+const s = 80;
+sun.shadow.camera.left=-s; sun.shadow.camera.right=s;
+sun.shadow.camera.top=s; sun.shadow.camera.bottom=-s;
+sun.shadow.camera.near=1; sun.shadow.camera.far=240;
+sun.shadow.bias=-0.0004;
+scene.add(sun);
+
+// ---------- helpers ----------
+function box(w,h,d,color,opts={}){
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({color, roughness:opts.rough??0.85, metalness:opts.metal??0.05,
+      transparent:opts.opacity!=null, opacity:opts.opacity??1})
+  );
+  m.castShadow = opts.cast??true; m.receiveShadow = opts.receive??true;
+  return m;
+}
+function cyl(r,h,color,seg=20){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),
+    new THREE.MeshStandardMaterial({color, roughness:.6, metalness:.3}));
+  m.castShadow=true; return m;
+}
+
+// ---------- ground & shell ----------
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(260,200),
+  new THREE.MeshStandardMaterial({color:0x0b1019, roughness:1})
+);
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.05; ground.receiveShadow=true;
+scene.add(ground);
+
+const W=92, D=58;
+const floor = new THREE.Mesh(
+  new THREE.BoxGeometry(W,0.4,D),
+  new THREE.MeshStandardMaterial({color:C.floor, roughness:.95})
+);
+floor.position.y=0; floor.receiveShadow=true; scene.add(floor);
+
+const grid = new THREE.GridHelper(W, 23, 0x33485e, 0x223141);
+grid.position.y=0.21; grid.material.transparent=true; grid.material.opacity=.5;
+// clip grid roughly to floor by scaling Z
+grid.scale.z = D/W;
+scene.add(grid);
+
+// low perimeter walls
+const wallMat = new THREE.MeshStandardMaterial({color:C.wall, roughness:.9, transparent:true, opacity:.55});
+function wall(w,d,x,z){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,7,d), wallMat);
+  m.position.set(x,3.5,z); m.castShadow=false; m.receiveShadow=true; scene.add(m);
+}
+wall(W,1.2,0,-D/2);          // back
+wall(1.2,D,-W/2,0);          // left (inbound docks cut visually by trucks)
+wall(1.2,D, W/2,0);          // right
+// front left + right (gap = main entrance view), skip full front
+
+// ---------- zone pads ----------
+const pads = [];
+function pad(zone, w, d, x, z){
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(w,0.25,d),
+    new THREE.MeshStandardMaterial({color:C.pad, roughness:.95})
+  );
+  base.position.y=0.27; base.receiveShadow=true; g.add(base);
+  // tinted top
+  const tint = new THREE.Mesh(
+    new THREE.PlaneGeometry(w-0.6,d-0.6),
+    new THREE.MeshStandardMaterial({color:ZONES[zone].color, roughness:.9,
+      transparent:true, opacity:.16})
+  );
+  tint.rotation.x=-Math.PI/2; tint.position.y=0.4; g.add(tint);
+  // glowing border
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(w,0.5,d)),
+    new THREE.LineBasicMaterial({color:ZONES[zone].color, transparent:true, opacity:.85})
+  );
+  edge.position.y=0.4; g.add(edge);
+  g.position.set(x,0,z);
+  scene.add(g);
+  base.userData.zone = zone;
+  base.userData.tint = tint; base.userData.edge = edge;
+  pads.push(base);
+  return {x,z,w,d,tint,edge};
+}
+
+// layout (X = width −46..46 , Z = depth −29..29)
+const P = {
+  inbound : pad('inbound', 14, D-4, -38, 0),
+  outbound: pad('inbound', 14, D-4,  38, 0),
+  qc      : pad('qc',      24, 30,  -18, -7),
+  pack    : pad('pack',    34, 30,   11, -7),
+  store   : pad('store',   60, 18,   -3, 17),
+};
+
+// ---------- conveyor flow line ----------
+const beltGroup = new THREE.Group(); scene.add(beltGroup);
+function beltSeg(x1,x2,z,width=3){
+  const len=Math.abs(x2-x1);
+  const b=box(len,0.9,width,C.belt,{rough:.7});
+  b.position.set((x1+x2)/2,1.1,z); beltGroup.add(b);
+  // rollers
+  for(let x=Math.min(x1,x2)+1;x<Math.max(x1,x2);x+=2.2){
+    const r=cyl(0.22,width-0.3,C.metal); r.rotation.x=Math.PI/2;
+    r.position.set(x,1.6,z); beltGroup.add(r);
+  }
+}
+beltSeg(-46,28,-12,3.2);          // main spine
+// legs
+for(let x=-44;x<=26;x+=6){const l=box(0.5,1.1,0.5,C.metal);l.position.set(x,0.55,-12);beltGroup.add(l);}
+
+// ---------- zone props ----------
+// trucks at docks (left = inbound, right = outbound)
+function truck(x,z,dir){
+  const g=new THREE.Group();
+  const body=box(7,3.4,3.2,C.truck); body.position.y=1.9; g.add(body);
+  const cab=box(2.6,2.8,3,0x2c3a4c); cab.position.set(dir*4.4,1.6,0); g.add(cab);
+  const stripe=box(7.05,0.7,3.25,C.inbound); stripe.position.y=2.7; g.add(stripe);
+  for(const sx of [-2,2])for(const sz of [-1.2,1.2]){
+    const w=cyl(0.55,0.5,0x12161c); w.rotation.x=Math.PI/2; w.position.set(sx,0.55,sz); g.add(w);
+  }
+  g.position.set(x,0,z); g.rotation.y= dir>0?0:Math.PI;
+  scene.add(g);
+}
+truck(-49,-9,1); truck(-49,4,1);    // inbound trucks
+truck(49,-9,-1); truck(49,7,-1);    // outbound trucks
+// staging pallets
+function pallet(x,z,col){
+  const g=new THREE.Group();
+  const p=box(2.4,0.3,2.4,0x6b5a3a); p.position.y=0.55; g.add(p);
+  const h=1.2+Math.random()*1.4;
+  const b=box(2,h,2,col); b.position.y=0.7+h/2; g.add(b);
+  g.position.set(x,0,z); scene.add(g);
+}
+for(const z of [-20,-15,12,18,22]) pallet(-38,z, C.box);
+for(const z of [-20,-15,11,17,22]) pallet(38,z, C.box2);
+
+// QC zone: scan gates + qc tables
+function scanGate(x){
+  const g=new THREE.Group();
+  for(const sx of [-2,2]){const p=box(0.5,4.2,0.5,C.metal);p.position.set(sx,2.1,0);g.add(p);}
+  const top=box(4.8,0.6,0.8,C.qc); top.position.y=4.2; g.add(top);
+  const scan=box(4.4,0.2,0.5,0x9fd0ff,{rough:.3,metal:.4}); scan.position.set(0,3.4,0);
+  scan.material.emissive=new THREE.Color(0x3a7bd0); scan.material.emissiveIntensity=.6; g.add(scan);
+  g.position.set(x,0,-12); scene.add(g);
+}
+scanGate(-26); scanGate(-14);
+// QC inspection tables
+function qcTable(x,z){
+  const g=new THREE.Group();
+  const t=box(3,1.4,2,0x39495b); t.position.y=0.7; g.add(t);
+  const mon=box(1.6,1,0.2,0x10151c); mon.position.set(0,2.1,-0.7); g.add(mon);
+  mon.material.emissive=new THREE.Color(0x5b76ef); mon.material.emissiveIntensity=.5;
+  g.position.set(x,0,z); scene.add(g);
+}
+qcTable(-22,-2); qcTable(-15,2);
+
+// pack zone: Auto Packing machine (บ้านซอง)
+function packMachine(x,z){
+  const g=new THREE.Group();
+  const body=box(7,4.5,6,0xcf8a2e,{rough:.6,metal:.2}); body.position.y=2.5; g.add(body);
+  const cap=box(7.4,0.8,6.4,0x8c5e1f); cap.position.y=5; g.add(cap);
+  const chute=box(3,0.8,2.4,C.belt); chute.position.set(0,1.4,-4.5); g.add(chute);
+  // label face
+  const face=box(0.2,2.2,4,0xfff3df); face.position.set(3.6,2.8,0); g.add(face);
+  g.position.set(x,0,z); scene.add(g);
+}
+packMachine(-2,-4);
+
+// Zip Tray sorter (tilt-tray ring)
+function zipTray(x,z){
+  const g=new THREE.Group();
+  const base=cyl(4.4,0.8,0x2c3a4c,24); base.position.y=0.9; g.add(base);
+  const ring=cyl(4.6,0.4,C.pack,28); ring.position.y=1.4; g.add(ring);
+  for(let i=0;i<14;i++){
+    const a=i/14*Math.PI*2;
+    const tray=box(1.4,0.18,1.8,0x7a8694);
+    tray.position.set(Math.cos(a)*3.7,1.7,Math.sin(a)*3.7);
+    tray.rotation.y=-a; tray.rotation.z=0.18; g.add(tray);
+  }
+  const hub=cyl(0.8,2,C.metal); hub.position.y=1.8; g.add(hub);
+  g.position.set(x,0,z); scene.add(g);
+}
+zipTray(14,-3);
+
+// Reverse conveyor (return loop)
+function reverseLoop(x,z){
+  const g=new THREE.Group();
+  beltSeg2(g,-4,4,0,2);  // top
+  const ramp=box(8,0.9,2,C.belt,{rough:.7}); ramp.position.set(0,1.1,3.5); g.add(ramp);
+  const arr=box(1.4,0.3,1.4,C.inbound); arr.position.set(-3,1.7,0); arr.rotation.y=Math.PI/4; g.add(arr);
+  g.position.set(x,0,z); scene.add(g);
+}
+function beltSeg2(parent,x1,x2,z,w){
+  const len=Math.abs(x2-x1);
+  const b=box(len,0.9,w,C.belt,{rough:.7}); b.position.set((x1+x2)/2,1.1,z); parent.add(b);
+}
+reverseLoop(24,2);
+
+// Lightweight lane (thin separate belt)
+(function(){
+  const b=box(20,0.7,1.6,0xd8a23f,{rough:.6}); b.position.set(6,1,-18); scene.add(b);
+  const tag=box(2,1.4,0.2,0xfff3df); tag.position.set(-4,1.7,-18); scene.add(tag);
+})();
+
+// storage racks
+function rack(x,z){
+  const g=new THREE.Group();
+  for(const sx of [-2.4,2.4])for(const sz of [-1.1,1.1]){
+    const post=box(0.3,6,0.3,C.metal); post.position.set(sx,3,sz); g.add(post);
+  }
+  for(const y of [1.4,3.2,5]){
+    const shelf=box(5.2,0.2,2.6,0x5a6b7d); shelf.position.set(0,y,0); g.add(shelf);
+    for(let i=-1;i<=1;i++){
+      const bx=box(1.3,1,1.3, i%2?C.box:C.box2); bx.position.set(i*1.6,y+0.6,0); g.add(bx);
+    }
+  }
+  g.position.set(x,0,z); scene.add(g);
+}
+for(let i=0;i<5;i++){ rack(-26+i*13, 13); rack(-26+i*13, 21); }
+
+// ---------- moving parcels ----------
+const flowPath = [
+  new THREE.Vector3(-47,1.9,-12),
+  new THREE.Vector3(-26,1.9,-12),
+  new THREE.Vector3(-14,1.9,-12),
+  new THREE.Vector3(-2,1.9,-12),
+  new THREE.Vector3(14,1.9,-12),
+  new THREE.Vector3(28,1.9,-12),
+  new THREE.Vector3(47,1.9,-12),
+];
+const segLen=[], total=(()=>{let t=0;for(let i=0;i<flowPath.length-1;i++){const l=flowPath[i].distanceTo(flowPath[i+1]);segLen.push(l);t+=l;}return t;})();
+function pointAt(d){
+  d=((d%total)+total)%total; let acc=0;
+  for(let i=0;i<segLen.length;i++){
+    if(d<=acc+segLen[i]){const t=(d-acc)/segLen[i];return flowPath[i].clone().lerp(flowPath[i+1],t);}
+    acc+=segLen[i];
+  }
+  return flowPath[flowPath.length-1].clone();
+}
+const parcels=[];
+const pColors=[0xe8482b,0xf5a623,0x19b39a,0x5b76ef,0xe8c33a];
+for(let i=0;i<9;i++){
+  const p=box(1.5,1.2,1.5,pColors[i%pColors.length],{rough:.7});
+  p.userData.d = i*(total/9);
+  scene.add(p); parcels.push(p);
+}
+let flowOn=true;
+
+// ---------- custom orbit controls (no OrbitControls in r128) ----------
+const ctrl = {
+  target:new THREE.Vector3(0,2,0),
+  goalTarget:new THREE.Vector3(0,2,0),
+  theta:-0.7, phi:0.92, radius:88,
+  gTheta:-0.7, gPhi:0.92, gRadius:88,
+  minR:24, maxR:150, minPhi:0.18, maxPhi:1.45
+};
+function applyCam(){
+  ctrl.theta += (ctrl.gTheta-ctrl.theta)*0.18;
+  ctrl.phi   += (ctrl.gPhi-ctrl.phi)*0.18;
+  ctrl.radius+= (ctrl.gRadius-ctrl.radius)*0.18;
+  ctrl.target.lerp(ctrl.goalTarget,0.18);
+  const r=ctrl.radius, sp=Math.sin(ctrl.phi);
+  camera.position.set(
+    ctrl.target.x + r*sp*Math.sin(ctrl.theta),
+    ctrl.target.y + r*Math.cos(ctrl.phi),
+    ctrl.target.z + r*sp*Math.cos(ctrl.theta)
+  );
+  camera.lookAt(ctrl.target);
+}
+const cv=renderer.domElement;
+let drag=null, last={x:0,y:0};
+function startDrag(x,y,btn){drag=btn;last.x=x;last.y=y;document.getElementById('hint').style.opacity=0;}
+cv.addEventListener('mousedown',e=>{startDrag(e.clientX,e.clientY, e.button===2?'pan':'rot');});
+window.addEventListener('mouseup',()=>drag=null);
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-last.x, dy=e.clientY-last.y; last.x=e.clientX; last.y=e.clientY;
+  if(drag==='rot'){ ctrl.gTheta-=dx*0.005; ctrl.gPhi=clamp(ctrl.gPhi-dy*0.005,ctrl.minPhi,ctrl.maxPhi); }
+  else pan(dx,dy);
+});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();
+  ctrl.gRadius=clamp(ctrl.gRadius*(1+Math.sign(e.deltaY)*0.08),ctrl.minR,ctrl.maxR);
+},{passive:false});
+function pan(dx,dy){
+  const f=ctrl.radius*0.0016;
+  const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);
+  const up=new THREE.Vector3(0,1,0);
+  const fwd=new THREE.Vector3().crossVectors(up,right).normalize();
+  ctrl.goalTarget.addScaledVector(right,-dx*f);
+  ctrl.goalTarget.addScaledVector(fwd, dy*f);
+  ctrl.target.copy(ctrl.goalTarget);
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+// touch
+let touchMode=null, pinchD=0, tLast={x:0,y:0}, moved=false;
+cv.addEventListener('touchstart',e=>{
+  moved=false;
+  if(e.touches.length===1){touchMode='rot';tLast.x=e.touches[0].clientX;tLast.y=e.touches[0].clientY;}
+  else if(e.touches.length===2){touchMode='pinch';pinchD=tdist(e);tLast.x=(e.touches[0].clientX+e.touches[1].clientX)/2;tLast.y=(e.touches[0].clientY+e.touches[1].clientY)/2;}
+  document.getElementById('hint').style.opacity=0;
+},{passive:false});
+cv.addEventListener('touchmove',e=>{
+  e.preventDefault(); moved=true;
+  if(touchMode==='rot'){
+    const dx=e.touches[0].clientX-tLast.x, dy=e.touches[0].clientY-tLast.y;
+    tLast.x=e.touches[0].clientX; tLast.y=e.touches[0].clientY;
+    ctrl.gTheta-=dx*0.006; ctrl.gPhi=clamp(ctrl.gPhi-dy*0.006,ctrl.minPhi,ctrl.maxPhi);
+  } else if(touchMode==='pinch'){
+    const d=tdist(e); ctrl.gRadius=clamp(ctrl.gRadius*(pinchD/d),ctrl.minR,ctrl.maxR); pinchD=d;
+    const mx=(e.touches[0].clientX+e.touches[1].clientX)/2, my=(e.touches[0].clientY+e.touches[1].clientY)/2;
+    pan(mx-tLast.x,my-tLast.y); tLast.x=mx; tLast.y=my;
+  }
+},{passive:false});
+cv.addEventListener('touchend',e=>{
+  if(touchMode==='rot' && !moved){ pickAt(tLast.x,tLast.y); }
+  touchMode=null;
+});
+function tdist(e){const a=e.touches[0],b=e.touches[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+
+// ---------- picking ----------
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2();
+let downPos=null;
+cv.addEventListener('mousedown',e=>downPos={x:e.clientX,y:e.clientY});
+cv.addEventListener('mouseup',e=>{
+  if(downPos && Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)<5) pickAt(e.clientX,e.clientY);
+});
+function pickAt(px,py){
+  mouse.x=(px/innerWidth)*2-1; mouse.y=-(py/innerHeight)*2+1;
+  ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(pads,false);
+  if(hit.length) selectZone(hit[0].object.userData.zone);
+}
+
+// ---------- UI ----------
+const infoEl=document.getElementById('info');
+let activeZone=null;
+function selectZone(z){
+  activeZone=z; const Z=ZONES[z];
+  // highlight pads
+  pads.forEach(p=>{
+    const on = p.userData.zone===z;
+    p.userData.edge.material.opacity = on?1:0.4;
+    p.userData.tint.material.opacity = on?0.32:0.12;
+  });
+  document.querySelectorAll('.zbtn').forEach(b=>b.classList.toggle('active',b.dataset.zone===z));
+  // info content
+  const hex='#'+Z.color.toString(16).padStart(6,'0');
+  document.getElementById('iBar').style.background=hex;
+  document.getElementById('iTitle').textContent=Z.title;
+  document.getElementById('iSub').textContent=Z.sub;
+  document.getElementById('iList').innerHTML=Z.items.map(([t,d])=>
+    `<li><b>${t}</b> — ${d}</li>`).join('');
+  document.getElementById('iKpi').textContent=Z.kpi;
+  infoEl.style.setProperty('--accent',hex);
+  infoEl.querySelectorAll('li').forEach(li=>li.style.setProperty('--accent',hex));
+  infoEl.classList.add('show');
+  // focus camera
+  const f=Z.focus;
+  ctrl.goalTarget.set(f.x,2,f.z); ctrl.gRadius=f.r;
+}
+document.querySelectorAll('.zbtn').forEach(b=>b.addEventListener('click',()=>selectZone(b.dataset.zone)));
+document.getElementById('iClose').onclick=()=>{
+  infoEl.classList.remove('show'); activeZone=null;
+  pads.forEach(p=>{p.userData.edge.material.opacity=.85;p.userData.tint.material.opacity=.16;});
+  document.querySelectorAll('.zbtn').forEach(b=>b.classList.remove('active'));
+};
+document.getElementById('bReset').onclick=()=>{
+  ctrl.gTheta=-0.7; ctrl.gPhi=0.92; ctrl.gRadius=88; ctrl.goalTarget.set(0,2,0);
+};
+const bFlow=document.getElementById('bFlow');
+bFlow.onclick=()=>{flowOn=!flowOn; bFlow.classList.toggle('on',flowOn); parcels.forEach(p=>p.visible=flowOn);};
+let labelsOn=true;
+const bLabels=document.getElementById('bLabels');
+bLabels.onclick=()=>{labelsOn=!labelsOn; bLabels.classList.toggle('on',labelsOn);};
+
+// ---------- floating labels ----------
+const labelData=[
+  {t:"🚛 รับเข้า (Inbound)",p:new THREE.Vector3(-38,6,0)},
+  {t:"📦 ส่งออก (Outbound)",p:new THREE.Vector3(38,6,0)},
+  {t:"⚖️ DWS / QC",p:new THREE.Vector3(-18,6,-7)},
+  {t:"🏭 Auto Packing + พิเศษ",p:new THREE.Vector3(11,7,-7)},
+  {t:"🗄️ พักสินค้า / คลังย่อย",p:new THREE.Vector3(-3,7,17)},
+];
+const labelLayer=document.getElementById('labels');
+labelData.forEach(l=>{const d=document.createElement('div');d.className='lbl';d.textContent=l.t;labelLayer.appendChild(d);l.el=d;});
+const tmp=new THREE.Vector3();
+function updateLabels(){
+  labelData.forEach(l=>{
+    if(!labelsOn){l.el.style.opacity=0;return;}
+    tmp.copy(l.p).project(camera);
+    if(tmp.z>1){l.el.style.opacity=0;return;}
+    l.el.style.left=((tmp.x*0.5+0.5)*innerWidth)+'px';
+    l.el.style.top=((-tmp.y*0.5+0.5)*innerHeight)+'px';
+    l.el.style.opacity=0.95;
+  });
+}
+
+// ---------- loop ----------
+let t0=performance.now();
+function animate(now){
+  requestAnimationFrame(animate);
+  const dt=Math.min((now-t0)/1000,0.05); t0=now;
+  if(flowOn){
+    parcels.forEach(p=>{
+      p.userData.d += dt*11;
+      const pt=pointAt(p.userData.d); p.position.copy(pt);
+      p.rotation.y += dt*1.5;
+    });
+  }
+  applyCam();
+  updateLabels();
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// intro focus
+setTimeout(()=>{ctrl.gRadius=82;},300);
+</script>
+</body>
+</html>
